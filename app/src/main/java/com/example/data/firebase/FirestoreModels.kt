@@ -163,3 +163,46 @@ data class StatusUpdate(
     val viewerUids: List<String> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null
 )
+
+@Keep
+@IgnoreExtraProperties
+data class DashboardCall(
+    @DocumentId val id: String = "",
+    val callId: String = "",
+    val callType: String = "VIDEO",
+    val status: String = "ENDED",
+    val hostId: String = "",
+    val hostName: String = "",
+    val maxParticipants: Long = 50L,
+    val activeParticipantIds: List<String> = emptyList(),
+    @ServerTimestamp val startedAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun isOngoing(): Boolean = status == "ACTIVE"
+    fun isVideoCall(): Boolean = callType == "VIDEO"
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CallParticipant(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val displayName: String = "",
+    val avatarColorIndex: Long = 0L,
+    val videoEnabled: Boolean = false,
+    val micMuted: Boolean = false,
+    @ServerTimestamp val joinedAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CallSignal(
+    @DocumentId val id: String = "",
+    val fromUid: String = "",
+    val toUid: String = "",
+    val signalType: String = "",
+    val payload: String = "",
+    val callSessionTs: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null
+)

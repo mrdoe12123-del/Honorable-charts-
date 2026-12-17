@@ -170,6 +170,59 @@
       "required": [
         "authorId", "authorName", "authorColor", "text", "bgColorIndex", "viewerUids", "createdAt"
       ]
+    },
+    "DashboardCall": {
+      "title": "DashboardCall",
+      "description": "Shared Global Dashboard group video or voice call room hosting more than 15 participants (up to 50).",
+      "type": "object",
+      "properties": {
+        "callId": { "type": "string" },
+        "callType": { "type": "string" },
+        "status": { "type": "string" },
+        "hostId": { "type": "string" },
+        "hostName": { "type": "string" },
+        "maxParticipants": { "type": "integer" },
+        "activeParticipantIds": { "type": "array" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "callId", "callType", "status", "hostId", "hostName",
+        "maxParticipants", "activeParticipantIds", "startedAt", "updatedAt"
+      ]
+    },
+    "CallParticipant": {
+      "title": "CallParticipant",
+      "description": "Active participant presence and media state inside a Dashboard group call.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "avatarColorIndex": { "type": "integer" },
+        "videoEnabled": { "type": "boolean" },
+        "micMuted": { "type": "boolean" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "displayName", "avatarColorIndex", "videoEnabled", "micMuted", "joinedAt", "updatedAt"
+      ]
+    },
+    "CallSignal": {
+      "title": "CallSignal",
+      "description": "Peer-to-peer WebRTC signaling message (SDP offer/answer or ICE candidate) between call participants.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "toUid": { "type": "string" },
+        "signalType": { "type": "string" },
+        "payload": { "type": "string" },
+        "callSessionTs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "fromUid", "toUid", "signalType", "payload", "callSessionTs", "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -184,6 +237,18 @@
     "/dashboard_messages/{messageId}": {
       "schema": { "$ref": "#/entities/DashboardMessage" },
       "description": "Shared global Dashboard room automatically connected for all signed-in users."
+    },
+    "/dashboard_calls/{callId}": {
+      "schema": { "$ref": "#/entities/DashboardCall" },
+      "description": "Live Dashboard group video/voice call room for all signed-in users."
+    },
+    "/dashboard_calls/{callId}/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/CallParticipant" },
+      "description": "Participants joined in the Dashboard group call."
+    },
+    "/dashboard_calls/{callId}/signals/{signalId}": {
+      "schema": { "$ref": "#/entities/CallSignal" },
+      "description": "WebRTC offer/answer/ICE signaling scoped to sender and recipient."
     },
     "/chats/{chatId}": {
       "schema": { "$ref": "#/entities/ChatThread" },

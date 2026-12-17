@@ -146,3 +146,79 @@ test("Global dashboard, user chatting names, private chats, and statuses enforce
   );
   await assertFails(charlieDb.collection("chats").doc(CHAT_ID).get());
 });
+
+test("Dashboard group video/voice calls allow 16+ participants to join, update media state, and exchange scoped signals", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const ts = new Date(Date.now() - 1000);
+  const callRef = "global_room";
+
+  // Start a video call with maxParticipants = 50 (>15 people supported)
+  await assertSucceeds(
+    aliceDb.collection("dashboard_calls").doc(callRef).set({
+      callId: callRef,
+      callType: "VIDEO",
+      status: "ACTIVE",
+      hostId: ALICE_UID,
+      hostName: "ChiefAlice",
+      maxParticipants: 50,
+      activeParticipantIds: [ALICE_UID],
+      startedAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(unauthDb.collection("dashboard_calls").doc(callRef).get());
+
+  // Any signed-in user can see the ongoing call and join with 18+ participants
+  const eighteenUsers = Array.from({ length: 18 }, (_, i) => `user_${i}`);
+  await assertSucceeds(bobDb.collection("dashboard_calls").doc(callRef).get());
+  await assertSucceeds(
+    bobDb.collection("dashboard_calls").doc(callRef).update({
+      activeParticipantIds: [ALICE_UID, BOB_UID, ...eighteenUsers],
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Participant document creation & self-update works; cross-user tamper rejected
+  await assertSucceeds(
+    bobDb.collection("dashboard_calls").doc(callRef).collection("participants").doc(BOB_UID).set({
+      userId: BOB_UID,
+      displayName: "Bob",
+      avatarColorIndex: 1,
+      videoEnabled: true,
+      micMuted: false,
+      joinedAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    charlieDb.collection("dashboard_calls").doc(callRef).collection("participants").doc(BOB_UID).update({
+      micMuted: true,
+      updatedAt: ts,
+    })
+  );
+
+  // WebRTC signals scoped strictly to fromUid / toUid
+  await assertSucceeds(
+    aliceDb.collection("dashboard_calls").doc(callRef).collection("signals").doc("sig1").set({
+      fromUid: ALICE_UID,
+      toUid: BOB_UID,
+      signalType: "OFFER",
+      payload: "v=0...",
+      callSessionTs: 123456,
+      createdAt: ts,
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("dashboard_calls").doc(callRef).collection("signals").where("toUid", "==", BOB_UID).get()
+  );
+  await assertFails(
+    charlieDb.collection("dashboard_calls").doc(callRef).collection("signals").where("toUid", "==", BOB_UID).get()
+  );
+  await assertSucceeds(
+    bobDb.collection("dashboard_calls").doc(callRef).collection("signals").doc("sig1").delete()
+  );
+});
+

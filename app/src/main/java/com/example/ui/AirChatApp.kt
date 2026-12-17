@@ -1,11 +1,17 @@
 package com.example.ui
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -51,8 +58,10 @@ import com.example.R
 import com.example.audio.MessageNotificationManager
 import com.example.auth.authStateFlow
 import com.example.auth.signOut
+import com.example.call.DashboardCallViewModel
 import com.example.data.firebase.StatusUpdate
 import com.example.data.firebase.observeNetworkOnline
+import com.example.data.repository.CallRepository
 import com.example.data.repository.ChatRepository
 import com.example.ui.components.AddFriendDialog
 import com.example.ui.components.CreateChatNameDialog
@@ -61,6 +70,7 @@ import com.example.ui.components.HowItWorksDialog
 import com.example.ui.components.PostStatusDialog
 import com.example.ui.components.StatusViewerDialog
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.CallScreen
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.theme.LocalAirChatColors
@@ -73,7 +83,10 @@ const val ROUTE_HOME = "home"
 const val ROUTE_CHAT = "chat/{chatId}"
 
 @Composable
-fun AirChatApp() {
+fun AirChatApp(
+    joinCallRequested: Boolean = false,
+    onConsumeJoinCallRequest: () -> Unit = {}
+) {
     val auth = Firebase.auth
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
 
@@ -84,7 +97,9 @@ fun AirChatApp() {
         key(user.uid) {
             AuthenticatedHonorablesContent(
                 currentUserId = user.uid,
-                defaultDisplayName = user.displayName
+                defaultDisplayName = user.displayName,
+                joinCallRequested = joinCallRequested,
+                onConsumeJoinCallRequest = onConsumeJoinCallRequest
             )
         }
     }
@@ -93,7 +108,9 @@ fun AirChatApp() {
 @Composable
 private fun AuthenticatedHonorablesContent(
     currentUserId: String,
-    defaultDisplayName: String?
+    defaultDisplayName: String?,
+    joinCallRequested: Boolean,
+    onConsumeJoinCallRequest: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -119,6 +136,25 @@ private fun AuthenticatedHonorablesContent(
         }
     )
 
+    val callViewModel: DashboardCallViewModel = viewModel(
+        key = "${currentUserId}_call",
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                val databaseId = app.getString(R.string.firestore_database_id)
+                val db = FirebaseFirestore.getInstance(databaseId)
+                DashboardCallViewModel(
+                    context = app.applicationContext,
+                    callRepository = CallRepository(db = db, auth = Firebase.auth),
+                    notificationManager = MessageNotificationManager(app.applicationContext),
+                    currentUserId = currentUserId
+                )
+            }
+        }
+    )
+
     val profileState by viewModel.profileState.collectAsStateWithLifecycle()
     val dashboardMessagesState by viewModel.dashboardMessagesState.collectAsStateWithLifecycle()
     val dashboardReplyTarget by viewModel.dashboardReplyTarget.collectAsStateWithLifecycle()
@@ -134,11 +170,92 @@ private fun AuthenticatedHonorablesContent(
     val isOnline by remember(context) { observeNetworkOnline(context) }
         .collectAsStateWithLifecycle(initialValue = true)
 
+    val globalCallState by callViewModel.globalCallState.collectAsStateWithLifecycle()
+    val callParticipantsState by callViewModel.participantsState.collectAsStateWithLifecycle()
+    val eglContext by callViewModel.eglContext.collectAsStateWithLifecycle()
+    val localVideoTrack by callViewModel.localVideoTrack.collectAsStateWithLifecycle()
+    val remoteVideoTracks by callViewModel.remoteVideoTracks.collectAsStateWithLifecycle()
+    val isMicMuted by callViewModel.isMicMuted.collectAsStateWithLifecycle()
+    val isVideoOn by callViewModel.isVideoOn.collectAsStateWithLifecycle()
+    val isSpeakerOn by callViewModel.isSpeakerOn.collectAsStateWithLifecycle()
+    val inCall by callViewModel.inCall.collectAsStateWithLifecycle()
+    val isCallTransitioning by callViewModel.isTransitioning.collectAsStateWithLifecycle()
+    val callError by callViewModel.callError.collectAsStateWithLifecycle()
+
+    val currentProfile = (profileState as? UiState.Success)?.data
+    val activeCall = (globalCallState as? UiState.Success)?.data
+
     var showAddFriendDialog by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
     var showHowItWorksDialog by remember { mutableStateOf(false) }
     var showPostStatusDialog by remember { mutableStateOf(false) }
     var viewingStatus by remember { mutableStateOf<StatusUpdate?>(null) }
+    var pendingRequestedCallType by remember { mutableStateOf<String?>(null) }
+
+    val callPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val callType = pendingRequestedCallType ?: "VIDEO"
+        pendingRequestedCallType = null
+        val audioGranted = results[Manifest.permission.RECORD_AUDIO] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (audioGranted) {
+            callViewModel.startOrJoinCall(currentProfile, callType)
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar(context.getString(R.string.call_permission_needed))
+            }
+        }
+    }
+
+    val startOrJoinDashboardCall: (String) -> Unit = { requestedType ->
+        val effectiveType = if (activeCall?.isOngoing() == true) activeCall.callType else requestedType
+        val needed = buildList {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                add(Manifest.permission.RECORD_AUDIO)
+            }
+            if (effectiveType == "VIDEO" &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+            ) {
+                add(Manifest.permission.CAMERA)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (needed.isEmpty()) {
+            callViewModel.startOrJoinCall(currentProfile, effectiveType)
+        } else {
+            pendingRequestedCallType = effectiveType
+            callPermissionLauncher.launch(needed.toTypedArray())
+        }
+    }
+
+    LaunchedEffect(joinCallRequested, globalCallState, currentProfile) {
+        if (!joinCallRequested || currentProfile == null) return@LaunchedEffect
+        val callState = globalCallState
+        if (callState is UiState.Success) {
+            onConsumeJoinCallRequest()
+            val ongoing = callState.data
+            if (ongoing != null && ongoing.isOngoing()) {
+                if (!inCall) {
+                    startOrJoinDashboardCall(ongoing.callType)
+                }
+            } else {
+                snackbarHostState.showSnackbar("The Dashboard call has already ended.")
+            }
+        }
+    }
+
+    LaunchedEffect(callError) {
+        val msg = callError
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            callViewModel.clearError()
+        }
+    }
 
     val copyText: (String, String) -> Unit = { label, value ->
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -170,6 +287,47 @@ private fun AuthenticatedHonorablesContent(
         }
     }
 
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            callViewModel.toggleVideo(currentProfile)
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar("Camera permission is required to turn on video.")
+            }
+        }
+    }
+
+    if (inCall) {
+        CallScreen(
+            currentUserId = currentUserId,
+            myProfile = currentProfile,
+            call = activeCall,
+            participantsState = callParticipantsState,
+            eglContext = eglContext,
+            localVideoTrack = localVideoTrack,
+            remoteVideoTracks = remoteVideoTracks,
+            isMicMuted = isMicMuted,
+            isVideoOn = isVideoOn,
+            isSpeakerOn = isSpeakerOn,
+            onToggleMic = { callViewModel.toggleMic(currentProfile) },
+            onToggleVideo = {
+                if (!isVideoOn &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                } else {
+                    callViewModel.toggleVideo(currentProfile)
+                }
+            },
+            onSwitchCamera = callViewModel::switchCamera,
+            onToggleSpeaker = callViewModel::toggleSpeaker,
+            onLeaveCall = { endForAll -> callViewModel.leaveCall(endForAll) }
+        )
+        return
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isTwoPane = maxWidth >= 720.dp
 
@@ -184,16 +342,19 @@ private fun AuthenticatedHonorablesContent(
                     profileState = profileState,
                     dashboardMessagesState = dashboardMessagesState,
                     dashboardReplyTarget = dashboardReplyTarget,
+                    globalCallState = globalCallState,
                     chatsState = chatsState,
                     statusesState = statusesState,
                     searchQuery = searchQuery,
                     isOnline = isOnline,
+                    isCallBusy = isCallTransitioning,
                     notificationSoundEnabled = notificationSoundEnabled,
                     actionError = actionError,
                     selectedChatId = selectedChatId,
                     snackbarHostState = snackbarHostState,
                     onSearchQueryChange = viewModel::onSearchQueryChange,
                     onToggleNotificationSound = toggleNotificationSound,
+                    onStartOrJoinCall = startOrJoinDashboardCall,
                     onSendDashboardMessage = viewModel::sendDashboardMessage,
                     onSendDashboardVoiceMessage = viewModel::sendDashboardVoiceMessage,
                     onSetDashboardReplyTarget = viewModel::setDashboardReplyTarget,
@@ -266,16 +427,19 @@ private fun AuthenticatedHonorablesContent(
                         profileState = profileState,
                         dashboardMessagesState = dashboardMessagesState,
                         dashboardReplyTarget = dashboardReplyTarget,
+                        globalCallState = globalCallState,
                         chatsState = chatsState,
                         statusesState = statusesState,
                         searchQuery = searchQuery,
                         isOnline = isOnline,
+                        isCallBusy = isCallTransitioning,
                         notificationSoundEnabled = notificationSoundEnabled,
                         actionError = actionError,
                         selectedChatId = null,
                         snackbarHostState = snackbarHostState,
                         onSearchQueryChange = viewModel::onSearchQueryChange,
                         onToggleNotificationSound = toggleNotificationSound,
+                        onStartOrJoinCall = startOrJoinDashboardCall,
                         onSendDashboardMessage = viewModel::sendDashboardMessage,
                         onSendDashboardVoiceMessage = viewModel::sendDashboardVoiceMessage,
                         onSetDashboardReplyTarget = viewModel::setDashboardReplyTarget,
@@ -367,7 +531,6 @@ private fun AuthenticatedHonorablesContent(
         }
     }
 
-    val currentProfile = (profileState as? UiState.Success)?.data
     if (currentProfile != null && !currentProfile.chatNameChosen && !showProfileDialog) {
         CreateChatNameDialog(
             profile = currentProfile,

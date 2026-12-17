@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.firebase.ChatThread
+import com.example.data.firebase.DashboardCall
 import com.example.data.firebase.DashboardMessage
 import com.example.data.firebase.StatusUpdate
 import com.example.data.firebase.UserProfile
@@ -65,6 +66,7 @@ import com.example.ui.UiState
 import com.example.ui.components.ChatsTabContent
 import com.example.ui.components.ConnectTabContent
 import com.example.ui.components.DashboardTabContent
+import com.example.ui.components.OngoingCallBanner
 import com.example.ui.components.PeerAvatar
 import com.example.ui.components.UpdatesTabContent
 import com.example.ui.components.VoiceAssistantTabContent
@@ -80,16 +82,19 @@ fun HomeScreen(
     profileState: UiState<UserProfile?>,
     dashboardMessagesState: UiState<List<DashboardMessage>>,
     dashboardReplyTarget: DashboardMessage?,
+    globalCallState: UiState<DashboardCall?>,
     chatsState: UiState<List<ChatThread>>,
     statusesState: UiState<List<StatusUpdate>>,
     searchQuery: String,
     isOnline: Boolean,
+    isCallBusy: Boolean,
     notificationSoundEnabled: Boolean,
     actionError: String?,
     selectedChatId: String?,
     snackbarHostState: SnackbarHostState,
     onSearchQueryChange: (String) -> Unit,
     onToggleNotificationSound: () -> Unit,
+    onStartOrJoinCall: (String) -> Unit,
     onSendDashboardMessage: (String) -> Unit,
     onSendDashboardVoiceMessage: (String, Int, List<Int>) -> Unit,
     onSetDashboardReplyTarget: (DashboardMessage?) -> Unit,
@@ -108,6 +113,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val profile = (profileState as? UiState.Success)?.data
+    val activeCall = (globalCallState as? UiState.Success)?.data
     var activeTab by rememberSaveable { mutableStateOf(HomeTab.DASHBOARD) }
 
     val unreadTotal = (chatsState as? UiState.Success)?.data
@@ -200,6 +206,16 @@ fun HomeScreen(
                         onOpenProfileEditor = onOpenProfileEditor
                     )
 
+                    AnimatedVisibility(visible = activeCall?.isOngoing() == true) {
+                        if (activeCall != null) {
+                            OngoingCallBanner(
+                                call = activeCall,
+                                isBusy = isCallBusy,
+                                onJoinCall = { onStartOrJoinCall(activeCall.callType) }
+                            )
+                        }
+                    }
+
                     AnimatedVisibility(visible = !actionError.isNullOrBlank()) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
@@ -242,7 +258,10 @@ fun HomeScreen(
                             profile = profile,
                             messagesState = dashboardMessagesState,
                             replyTarget = dashboardReplyTarget,
+                            activeCall = activeCall,
+                            isCallBusy = isCallBusy,
                             isOnline = isOnline,
+                            onStartOrJoinCall = onStartOrJoinCall,
                             onSendMessage = onSendDashboardMessage,
                             onSendVoiceMessage = onSendDashboardVoiceMessage,
                             onSetReplyTarget = onSetDashboardReplyTarget,

@@ -123,6 +123,35 @@ service cloud.firestore {
              data.viewerUids[0] is string;
     }
 
+    function isValidDashboardCall(data) {
+      return isValidId(data.callId) &&
+             data.callType in ['VIDEO', 'VOICE'] &&
+             data.status in ['ACTIVE', 'ENDED'] &&
+             isValidId(data.hostId) &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 40 &&
+             data.maxParticipants is int && data.maxParticipants >= 16 && data.maxParticipants <= 100 &&
+             data.activeParticipantIds is list &&
+             data.activeParticipantIds.size() <= data.maxParticipants &&
+             (data.activeParticipantIds.size() == 0 || data.activeParticipantIds[0] is string);
+    }
+
+    function isValidCallParticipant(data) {
+      return isValidId(data.userId) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.avatarColorIndex is int && data.avatarColorIndex >= 0 && data.avatarColorIndex <= 5 &&
+             data.videoEnabled is bool &&
+             data.micMuted is bool;
+    }
+
+    function isValidCallSignal(data) {
+      return isValidId(data.fromUid) &&
+             isValidId(data.toUid) &&
+             data.fromUid != data.toUid &&
+             data.signalType in ['OFFER', 'ANSWER', 'CANDIDATE'] &&
+             data.payload is string && data.payload.size() >= 1 && data.payload.size() <= 32000 &&
+             data.callSessionTs is int && data.callSessionTs >= 0;
+    }
+
     // 1. Private User Profile (chatting name, bio, color)
     match /users/{userId} {
       allow get, list: if isSignedIn() && request.auth.uid == userId;
@@ -319,6 +348,124 @@ service cloud.firestore {
       allow update: if false;
 
       allow delete: if isSignedIn() && isValidId(statusId) && existing().authorId == request.auth.uid;
+    }
+
+    // 7. Shared Global Dashboard Group Calls (Video & Voice, up to 50 participants)
+    match /dashboard_calls/{callId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(callId) &&
+                       incoming().callId == callId &&
+                       incoming().hostId == request.auth.uid &&
+                       incoming().status == 'ACTIVE' &&
+                       incoming().keys().hasAll([
+                         'callId', 'callType', 'status', 'hostId', 'hostName',
+                         'maxParticipants', 'activeParticipantIds', 'startedAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'callId', 'callType', 'status', 'hostId', 'hostName',
+                         'maxParticipants', 'activeParticipantIds', 'startedAt', 'updatedAt'
+                       ]) &&
+                       isValidDashboardCall(incoming()) &&
+                       incoming().startedAt is timestamp && incoming().startedAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(callId) &&
+                       incoming().callId == existing().callId &&
+                       isValidDashboardCall(incoming()) &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         (
+                           existing().status == 'ENDED' &&
+                           incoming().status == 'ACTIVE' &&
+                           incoming().hostId == request.auth.uid &&
+                           incoming().startedAt is timestamp && incoming().startedAt <= request.time &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'callType', 'status', 'hostId', 'hostName',
+                             'maxParticipants', 'activeParticipantIds', 'startedAt', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           existing().status == 'ACTIVE' &&
+                           incoming().hostId == existing().hostId &&
+                           incoming().hostName == existing().hostName &&
+                           incoming().callType == existing().callType &&
+                           incoming().maxParticipants == existing().maxParticipants &&
+                           incoming().startedAt == existing().startedAt &&
+                           (incoming().status == 'ACTIVE' || request.auth.uid == existing().hostId || incoming().activeParticipantIds.size() == 0) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'activeParticipantIds', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if false;
+
+      match /participants/{participantId} {
+        allow get, list: if isSignedIn() && isValidId(callId);
+
+        allow create: if isSignedIn() &&
+                         isValidId(callId) &&
+                         isValidId(participantId) &&
+                         request.auth.uid == participantId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId', 'displayName', 'avatarColorIndex',
+                           'videoEnabled', 'micMuted', 'joinedAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'displayName', 'avatarColorIndex',
+                           'videoEnabled', 'micMuted', 'joinedAt', 'updatedAt'
+                         ]) &&
+                         isValidCallParticipant(incoming()) &&
+                         incoming().joinedAt is timestamp && incoming().joinedAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+        allow update: if isSignedIn() &&
+                         isValidId(callId) &&
+                         isValidId(participantId) &&
+                         request.auth.uid == participantId &&
+                         isValidCallParticipant(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().joinedAt == existing().joinedAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName', 'avatarColorIndex', 'videoEnabled', 'micMuted', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(callId) &&
+                         isValidId(participantId) &&
+                         request.auth.uid == participantId;
+      }
+
+      match /signals/{signalId} {
+        allow get, list: if isSignedIn() &&
+                           isValidId(callId) &&
+                           (request.auth.uid == existing().toUid || request.auth.uid == existing().fromUid);
+
+        allow create: if isSignedIn() &&
+                         isValidId(callId) &&
+                         isValidId(signalId) &&
+                         incoming().fromUid == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'fromUid', 'toUid', 'signalType', 'payload', 'callSessionTs', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'fromUid', 'toUid', 'signalType', 'payload', 'callSessionTs', 'createdAt'
+                         ]) &&
+                         isValidCallSignal(incoming()) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() &&
+                         isValidId(callId) &&
+                         isValidId(signalId) &&
+                         (request.auth.uid == existing().toUid || request.auth.uid == existing().fromUid);
+      }
     }
   }
 }

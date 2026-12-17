@@ -41,6 +41,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Mood
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -94,6 +96,7 @@ import com.example.R
 import com.example.audio.VoicePlayerController
 import com.example.audio.rememberVoicePlayerController
 import com.example.audio.rememberVoiceRecorderController
+import com.example.data.firebase.DashboardCall
 import com.example.data.firebase.DashboardMessage
 import com.example.data.firebase.UserProfile
 import com.example.ui.UiState
@@ -108,7 +111,10 @@ fun DashboardTabContent(
     profile: UserProfile?,
     messagesState: UiState<List<DashboardMessage>>,
     replyTarget: DashboardMessage?,
+    activeCall: DashboardCall?,
+    isCallBusy: Boolean,
     isOnline: Boolean,
+    onStartOrJoinCall: (String) -> Unit,
     onSendMessage: (String) -> Unit,
     onSendVoiceMessage: (audioBase64: String, durationSec: Int, waveform: List<Int>) -> Unit,
     onSetReplyTarget: (DashboardMessage?) -> Unit,
@@ -249,6 +255,38 @@ fun DashboardTabContent(
                                 )
                             }
                         }
+                    }
+
+                    val callLive = activeCall?.isOngoing() == true
+                    val callTint = if (callLive) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+
+                    IconButton(
+                        onClick = { onStartOrJoinCall("VOICE") },
+                        enabled = !isCallBusy && profile != null,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("dashboard_voice_call_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Call,
+                            contentDescription = stringResource(R.string.cd_voice_call),
+                            tint = callTint
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { onStartOrJoinCall("VIDEO") },
+                        enabled = !isCallBusy && profile != null,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("dashboard_video_call_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Videocam,
+                            contentDescription = stringResource(R.string.cd_video_call),
+                            tint = callTint
+                        )
                     }
 
                     IconButton(

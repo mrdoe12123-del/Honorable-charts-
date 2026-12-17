@@ -58,4 +58,16 @@
     <string name="notification_sound_on">On</string>
     <string name="notification_sound_off">Off</string>
     <string name="cd_toggle_notification_sound">Toggle message notification sound</string>
+    <string name="action_video_call">Video Call</string>
+    <string name="action_voice_call">Voice Call</string>
+    <string name="action_join_call">Join</string>
+    <string name="action_leave_call">Leave</string>
+    <string name="action_end_call_all">End All</string>
+    <string name="cd_video_call">Start or join Dashboard video call</string>
+    <string name="cd_voice_call">Start or join Dashboard voice call</string>
+    <string name="cd_toggle_mic">Toggle microphone mute</string>
+    <string name="cd_toggle_camera">Toggle camera</string>
+    <string name="cd_switch_camera">Switch front or back camera</string>
+    <string name="cd_toggle_speaker">Toggle speakerphone</string>
+    <string name="call_permission_needed">Microphone permission is required to join Dashboard calls.</string>
 </resources>
