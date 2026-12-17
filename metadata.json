@@ -1,0 +1,6 @@
+{
+  "name": "Honorables Charts",
+  "description": "Honorables Charts is a free cloud messaging app with WhatsApp-style chats, read receipts, replies, emoji reactions, and 24-hour status updates.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

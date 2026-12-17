@@ -1,0 +1,201 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user's Honorables Charts chatting identity, bio, and share code.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Chatting name visible to everyone (1-40 chars)."
+        },
+        "about": {
+          "type": "string",
+          "description": "WhatsApp-style About bio (0-140 chars)."
+        },
+        "shareCode": {
+          "type": "string",
+          "description": "6-character alphanumeric friend code."
+        },
+        "avatarColorIndex": {
+          "type": "integer",
+          "description": "Avatar accent color index (0-5)."
+        },
+        "chatNameChosen": {
+          "type": "boolean",
+          "description": "Whether the user has confirmed or created their custom chatting name."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "about",
+        "shareCode",
+        "avatarColorIndex",
+        "chatNameChosen",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DirectoryEntry": {
+      "title": "DirectoryEntry",
+      "description": "Single-document friend lookup entry by share code (non-PII).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "about": { "type": "string" },
+        "shareCode": { "type": "string" },
+        "avatarColorIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "about",
+        "shareCode",
+        "avatarColorIndex",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DashboardMessage": {
+      "title": "DashboardMessage",
+      "description": "Shared global Dashboard message visible to everyone signed into Honorables Charts.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderColor": { "type": "integer" },
+        "text": { "type": "string" },
+        "reactions": { "type": "array" },
+        "replyToId": { "type": "string" },
+        "replyToSender": { "type": "string" },
+        "replyToText": { "type": "string" },
+        "messageType": { "type": "string" },
+        "audioBase64": { "type": "string" },
+        "audioDurationSec": { "type": "integer" },
+        "audioWaveform": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "senderId", "senderName", "senderColor", "text", "reactions", "createdAt"
+      ]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Two-person chat thread with unread counters, typing indicators, active presence, and read receipts.",
+      "type": "object",
+      "properties": {
+        "userAId": { "type": "string" },
+        "userAName": { "type": "string" },
+        "userAColor": { "type": "integer" },
+        "userBId": { "type": "string" },
+        "userBName": { "type": "string" },
+        "userBColor": { "type": "integer" },
+        "participantUids": { "type": "array" },
+        "lastMessagePreview": { "type": "string" },
+        "lastSenderId": { "type": "string" },
+        "userAUnread": { "type": "integer" },
+        "userBUnread": { "type": "integer" },
+        "userATyping": { "type": "boolean" },
+        "userBTyping": { "type": "boolean" },
+        "userAReadAt": { "type": "string", "format": "date-time" },
+        "userBReadAt": { "type": "string", "format": "date-time" },
+        "userAActiveAt": { "type": "string", "format": "date-time" },
+        "userBActiveAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userAId", "userAName", "userAColor",
+        "userBId", "userBName", "userBColor",
+        "participantUids", "lastMessagePreview", "lastSenderId",
+        "userAUnread", "userBUnread", "userATyping", "userBTyping",
+        "userAReadAt", "userBReadAt", "userAActiveAt", "userBActiveAt",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Chat message with optional quoted reply and bounded emoji reactions.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "participantUids": { "type": "array" },
+        "reactions": { "type": "array" },
+        "replyToId": { "type": "string" },
+        "replyToSender": { "type": "string" },
+        "replyToText": { "type": "string" },
+        "messageType": { "type": "string" },
+        "audioBase64": { "type": "string" },
+        "audioDurationSec": { "type": "integer" },
+        "audioWaveform": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "senderId", "senderName", "text", "participantUids", "reactions", "createdAt"
+      ]
+    },
+    "StatusUpdate": {
+      "title": "StatusUpdate",
+      "description": "WhatsApp-style 24-hour text status shared with chat contacts.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorColor": { "type": "integer" },
+        "text": { "type": "string" },
+        "bgColorIndex": { "type": "integer" },
+        "viewerUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "authorId", "authorName", "authorColor", "text", "bgColorIndex", "viewerUids", "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user's profile and chatting name."
+    },
+    "/directory/{shareCode}": {
+      "schema": { "$ref": "#/entities/DirectoryEntry" },
+      "description": "Single-doc friend lookup by share code."
+    },
+    "/dashboard_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/DashboardMessage" },
+      "description": "Shared global Dashboard room automatically connected for all signed-in users."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Two-participant WhatsApp-style chat threads."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages with quoted replies and emoji reactions."
+    },
+    "/statuses/{statusId}": {
+      "schema": { "$ref": "#/entities/StatusUpdate" },
+      "description": "24-hour Status updates scoped to contacts."
+    }
+  }
+}

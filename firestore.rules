@@ -1,0 +1,324 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShareCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 16 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.about is string && data.about.size() <= 140 &&
+             isValidShareCode(data.shareCode) &&
+             data.avatarColorIndex is int && data.avatarColorIndex >= 0 && data.avatarColorIndex <= 5 &&
+             data.chatNameChosen is bool;
+    }
+
+    function isValidDirectoryEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.about is string && data.about.size() <= 140 &&
+             isValidShareCode(data.shareCode) &&
+             data.avatarColorIndex is int && data.avatarColorIndex >= 0 && data.avatarColorIndex <= 5;
+    }
+
+    function isValidVoiceFields(data) {
+      return (!('messageType' in data) || (data.messageType in ['TEXT', 'VOICE'])) &&
+             (
+               (!('messageType' in data) || data.messageType == 'TEXT')
+                 ? (!('audioBase64' in data) && !('audioDurationSec' in data) && !('audioWaveform' in data))
+                 : (data.audioBase64 is string && data.audioBase64.size() >= 16 && data.audioBase64.size() <= 600000 &&
+                    data.audioDurationSec is int && data.audioDurationSec >= 1 && data.audioDurationSec <= 180 &&
+                    (!('audioWaveform' in data) || (data.audioWaveform is list && data.audioWaveform.size() <= 40 && (data.audioWaveform.size() == 0 || data.audioWaveform[0] is int))))
+             );
+    }
+
+    function isValidDashboardMessage(data) {
+      return isValidId(data.senderId) &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40 &&
+             data.senderColor is int && data.senderColor >= 0 && data.senderColor <= 5 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 2000 &&
+             data.reactions is list &&
+             data.reactions.size() <= 20 &&
+             (data.reactions.size() == 0 || (data.reactions[0] is string && data.reactions[0].size() <= 140)) &&
+             (!('replyToId' in data) || (data.replyToId is string && data.replyToId.size() >= 1 && data.replyToId.size() <= 128)) &&
+             (!('replyToSender' in data) || (data.replyToSender is string && data.replyToSender.size() >= 1 && data.replyToSender.size() <= 40)) &&
+             (!('replyToText' in data) || (data.replyToText is string && data.replyToText.size() >= 1 && data.replyToText.size() <= 200)) &&
+             isValidVoiceFields(data);
+    }
+
+    function isValidChat(data) {
+      return isValidId(data.userAId) &&
+             isValidId(data.userBId) &&
+             data.userAId < data.userBId &&
+             data.userAName is string && data.userAName.size() >= 1 && data.userAName.size() <= 40 &&
+             data.userBName is string && data.userBName.size() >= 1 && data.userBName.size() <= 40 &&
+             data.userAColor is int && data.userAColor >= 0 && data.userAColor <= 5 &&
+             data.userBColor is int && data.userBColor >= 0 && data.userBColor <= 5 &&
+             data.participantUids is list &&
+             data.participantUids.size() == 2 &&
+             data.participantUids[0] == data.userAId &&
+             data.participantUids[1] == data.userBId &&
+             data.lastMessagePreview is string && data.lastMessagePreview.size() <= 200 &&
+             data.lastSenderId is string && data.lastSenderId.size() <= 128 &&
+             data.userAUnread is int && data.userAUnread >= 0 &&
+             data.userBUnread is int && data.userBUnread >= 0 &&
+             data.userATyping is bool &&
+             data.userBTyping is bool &&
+             data.userAReadAt is timestamp && data.userAReadAt <= request.time &&
+             data.userBReadAt is timestamp && data.userBReadAt <= request.time &&
+             data.userAActiveAt is timestamp && data.userAActiveAt <= request.time &&
+             data.userBActiveAt is timestamp && data.userBActiveAt <= request.time;
+    }
+
+    function isValidChatMessage(data) {
+      return isValidId(data.senderId) &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 2000 &&
+             data.participantUids is list &&
+             data.participantUids.size() == 2 &&
+             data.participantUids[0] is string &&
+             data.participantUids[1] is string &&
+             data.participantUids[0] < data.participantUids[1] &&
+             data.reactions is list &&
+             data.reactions.size() <= 20 &&
+             (data.reactions.size() == 0 || (data.reactions[0] is string && data.reactions[0].size() <= 140)) &&
+             (!('replyToId' in data) || (data.replyToId is string && data.replyToId.size() >= 1 && data.replyToId.size() <= 128)) &&
+             (!('replyToSender' in data) || (data.replyToSender is string && data.replyToSender.size() >= 1 && data.replyToSender.size() <= 40)) &&
+             (!('replyToText' in data) || (data.replyToText is string && data.replyToText.size() >= 1 && data.replyToText.size() <= 200)) &&
+             isValidVoiceFields(data);
+    }
+
+    function isValidStatus(data) {
+      return isValidId(data.authorId) &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 40 &&
+             data.authorColor is int && data.authorColor >= 0 && data.authorColor <= 5 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 280 &&
+             data.bgColorIndex is int && data.bgColorIndex >= 0 && data.bgColorIndex <= 5 &&
+             data.viewerUids is list &&
+             data.viewerUids.size() >= 1 &&
+             data.viewerUids.size() <= 50 &&
+             data.viewerUids[0] is string;
+    }
+
+    // 1. Private User Profile (chatting name, bio, color)
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'about', 'shareCode', 'avatarColorIndex', 'chatNameChosen', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'about', 'shareCode', 'avatarColorIndex', 'chatNameChosen', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().shareCode == existing().shareCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'about', 'avatarColorIndex', 'chatNameChosen', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // 2. Friend Share-Code Directory (get by exact code only; list disabled)
+    match /directory/{shareCode} {
+      allow get: if isSignedIn() && isValidShareCode(shareCode);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidShareCode(shareCode) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().shareCode == shareCode &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'about', 'shareCode', 'avatarColorIndex', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'about', 'shareCode', 'avatarColorIndex', 'createdAt', 'updatedAt']) &&
+                       isValidDirectoryEntry(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidShareCode(shareCode) &&
+                       existing().userId == request.auth.uid &&
+                       isValidDirectoryEntry(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().shareCode == existing().shareCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'about', 'avatarColorIndex', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidShareCode(shareCode) && existing().userId == request.auth.uid;
+    }
+
+    // 3. Shared Global Dashboard Room (everyone logged in automatically connects and sees messages)
+    match /dashboard_messages/{messageId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       incoming().senderId == request.auth.uid &&
+                       incoming().keys().hasAll(['senderId', 'senderName', 'senderColor', 'text', 'reactions', 'createdAt']) &&
+                       incoming().keys().hasOnly(['senderId', 'senderName', 'senderColor', 'text', 'reactions', 'replyToId', 'replyToSender', 'replyToText', 'messageType', 'audioBase64', 'audioDurationSec', 'audioWaveform', 'createdAt']) &&
+                       isValidDashboardMessage(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       isValidDashboardMessage(incoming()) &&
+                       incoming().senderId == existing().senderId &&
+                       incoming().senderName == existing().senderName &&
+                       incoming().senderColor == existing().senderColor &&
+                       incoming().text == existing().text &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['reactions']);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       existing().senderId == request.auth.uid;
+    }
+
+    // 4. Two-Participant Chat Threads
+    match /chats/{chatId} {
+      allow get: if isSignedIn() &&
+                    isValidId(chatId) &&
+                    (
+                      (resource == null &&
+                       (chatId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$') ||
+                        chatId.matches('^[a-zA-Z0-9_\\-]+_' + request.auth.uid + '$'))) ||
+                      (resource != null && request.auth.uid in existing().participantUids)
+                    );
+      allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(chatId) &&
+                       request.auth.uid in incoming().participantUids &&
+                       chatId == incoming().userAId + '_' + incoming().userBId &&
+                       incoming().keys().hasAll([
+                         'userAId', 'userAName', 'userAColor',
+                         'userBId', 'userBName', 'userBColor',
+                         'participantUids', 'lastMessagePreview', 'lastSenderId',
+                         'userAUnread', 'userBUnread', 'userATyping', 'userBTyping',
+                         'userAReadAt', 'userBReadAt', 'userAActiveAt', 'userBActiveAt',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userAId', 'userAName', 'userAColor',
+                         'userBId', 'userBName', 'userBColor',
+                         'participantUids', 'lastMessagePreview', 'lastSenderId',
+                         'userAUnread', 'userBUnread', 'userATyping', 'userBTyping',
+                         'userAReadAt', 'userBReadAt', 'userAActiveAt', 'userBActiveAt',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidChat(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(chatId) &&
+                       request.auth.uid in existing().participantUids &&
+                       isValidChat(incoming()) &&
+                       incoming().userAId == existing().userAId &&
+                       incoming().userBId == existing().userBId &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'userAName', 'userAColor', 'userBName', 'userBColor',
+                         'lastMessagePreview', 'lastSenderId',
+                         'userAUnread', 'userBUnread', 'userATyping', 'userBTyping',
+                         'userAReadAt', 'userBReadAt', 'userAActiveAt', 'userBActiveAt',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(chatId) && request.auth.uid in existing().participantUids;
+
+      // 5. Messages Subcollection (replies + bounded emoji reactions)
+      match /messages/{messageId} {
+        allow get: if isSignedIn() &&
+                      isValidId(chatId) &&
+                      isValidId(messageId) &&
+                      request.auth.uid in existing().participantUids;
+        allow list: if isSignedIn() &&
+                       isValidId(chatId) &&
+                       request.auth.uid in existing().participantUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(messageId) &&
+                         request.auth.uid in incoming().participantUids &&
+                         incoming().senderId == request.auth.uid &&
+                         incoming().keys().hasAll(['senderId', 'senderName', 'text', 'participantUids', 'reactions', 'createdAt']) &&
+                         incoming().keys().hasOnly(['senderId', 'senderName', 'text', 'participantUids', 'reactions', 'replyToId', 'replyToSender', 'replyToText', 'messageType', 'audioBase64', 'audioDurationSec', 'audioWaveform', 'createdAt']) &&
+                         isValidChatMessage(incoming()) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         exists(/databases/$(database)/documents/chats/$(chatId)) &&
+                         get(/databases/$(database)/documents/chats/$(chatId)).data.participantUids == incoming().participantUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(messageId) &&
+                         request.auth.uid in existing().participantUids &&
+                         isValidChatMessage(incoming()) &&
+                         incoming().senderId == existing().senderId &&
+                         incoming().senderName == existing().senderName &&
+                         incoming().text == existing().text &&
+                         incoming().participantUids == existing().participantUids &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['reactions']);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(messageId) &&
+                         request.auth.uid in existing().participantUids &&
+                         existing().senderId == request.auth.uid;
+      }
+    }
+
+    // 6. WhatsApp-style 24-hour Status Updates scoped to contacts
+    match /statuses/{statusId} {
+      allow get: if isSignedIn() && isValidId(statusId) && request.auth.uid in existing().viewerUids;
+      allow list: if isSignedIn() && request.auth.uid in existing().viewerUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(statusId) &&
+                       incoming().authorId == request.auth.uid &&
+                       request.auth.uid in incoming().viewerUids &&
+                       incoming().keys().hasAll(['authorId', 'authorName', 'authorColor', 'text', 'bgColorIndex', 'viewerUids', 'createdAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorColor', 'text', 'bgColorIndex', 'viewerUids', 'createdAt']) &&
+                       isValidStatus(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() && isValidId(statusId) && existing().authorId == request.auth.uid;
+    }
+  }
+}
